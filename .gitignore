@@ -1,6 +1,6 @@
 target/
 out/
-data/
+/data/
 derby.log
 *.class
 .idea/
