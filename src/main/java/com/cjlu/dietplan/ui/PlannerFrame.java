@@ -56,6 +56,9 @@ public final class PlannerFrame extends JFrame {
         JPanel panel=new JPanel(new BorderLayout(0,8)); panel.setBorder(pad(10,12));
         JPanel controls=new JPanel(); controls.setLayout(new BoxLayout(controls,BoxLayout.Y_AXIS));
         date.setEditor(new JSpinner.DateEditor(date,"yyyy-MM-dd"));
+        date.setPreferredSize(new Dimension(130,28));
+        slot.setPreferredSize(new Dimension(112,28));
+        pantryStatus.setPreferredSize(new Dimension(235,28));
         ((JSpinner.DateEditor)date.getEditor()).getTextField().setEditable(false);
         controls.add(row(heading("Daily plan",19),new JLabel("Date"),date,pantry,pantryStatus));
         recipes.setRenderer(label(Recipe::getName)); recipes.setPreferredSize(new Dimension(200,27));
