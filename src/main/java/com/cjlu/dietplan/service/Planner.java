@@ -15,6 +15,7 @@ public final class Planner {
     public List<Profile> members() { return db.transaction(MemberDao::list); }
     public int saveProfile(Profile profile) { return db.transaction(c -> MemberDao.save(c,profile)); }
     public List<FoodItem> foods() { return db.transaction(c -> List.copyOf(CatalogDao.foods(c).values())); }
+    public List<Recipe> recipes() { return db.transaction(c -> List.copyOf(CatalogDao.recipes(c,CatalogDao.foods(c)).values())); }
     public void addFood(String name,double kcal,double protein,double carbs,double fat) {
         String label=name.strip().toLowerCase(Locale.ROOT);
         if (label.isEmpty() || label.length()>60) throw new IllegalArgumentException("Enter a food name of 1 to 60 characters.");

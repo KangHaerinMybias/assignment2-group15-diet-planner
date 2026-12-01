@@ -128,7 +128,7 @@ public final class PlannerFrame extends JFrame {
     }
     private void showRecipe() {
         Recipe r=(Recipe)recipes.getSelectedItem();
-        if (r==null) detail.setText("No matching recipes. Choose ingredients or review the member’s dietary filters. The food library also lets you create a recipe.");
+        if (r==null) detail.setText("No matching recipes. Browse recipes in the Food library, then choose the ingredients you have. Matches also use the member’s saved dietary filters.");
         else detail.setText("Per serving: "+String.join(", ",r.getIngredients().stream().map(Object::toString).toList())
                 +"\n"+r.getInstructions()+"  ·  "+r.calculateNutrition());
         updateSave();

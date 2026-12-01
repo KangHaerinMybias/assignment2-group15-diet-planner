@@ -100,4 +100,25 @@ public class PlannerTest {
         planner.savePantry(member,Set.of("F02"));
         assertTrue(recipeIds().isEmpty());
     }
+
+    @Test public void plansCustomRecipe() {
+        planner.addFood("Oats",380,13,67,7);
+        String oats=planner.foods().stream().filter(f -> f.getName().equals("oats")).findFirst().orElseThrow().getFoodId();
+        String recipe=planner.addRecipe("Oat bowl","Cook the oats.",Map.of(oats,50.0));
+        assertFalse(recipeIds().contains(recipe));
+        planner.savePantry(member,Set.of(oats));
+        assertEquals(List.of(recipe),recipeIds());
+        save(recipe,1.5);
+        planner.saveMeal(member,day,"Breakfast",recipe,0.5);
+        NutritionInfo totals=DaySummary.total(planner.meals(member,day));
+        assertEquals(380,totals.getCalories(),0.0001);
+        assertEquals(13,totals.getProtein(),0.0001);
+        assertEquals(67,totals.getCarbohydrates(),0.0001);
+        assertEquals(7,totals.getFat(),0.0001);
+    }
+
+    @Test public void rejectsDuplicateFood() {
+        assertThrows(IllegalArgumentException.class,() -> planner.addFood(" RICE ",130,2.7,28,0.3));
+        assertEquals(9,planner.foods().size());
+    }
 }
