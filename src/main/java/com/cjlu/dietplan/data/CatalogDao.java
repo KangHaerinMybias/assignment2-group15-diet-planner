@@ -5,6 +5,21 @@ import java.sql.*;
 import java.util.*;
 
 public final class CatalogDao {
+    public static String addRecipe(Connection c,String name,String directions,Map<String,Double> grams) throws SQLException {
+        Set<String> used=recipes(c,foods(c)).keySet();
+        String id;
+        do { id=UUID.randomUUID().toString().substring(0,8); } while (used.contains(id));
+        try (PreparedStatement p=c.prepareStatement("INSERT INTO recipe VALUES (?,?,?)");
+             PreparedStatement ingredient=c.prepareStatement("INSERT INTO ingredient VALUES (?,?,?)")) {
+            p.setString(1,id); p.setString(2,name); p.setString(3,directions); p.executeUpdate();
+            for (var entry:grams.entrySet()) {
+                ingredient.setString(1,id); ingredient.setString(2,entry.getKey());
+                ingredient.setDouble(3,entry.getValue()); ingredient.addBatch();
+            }
+            ingredient.executeBatch();
+        }
+        return id;
+    }
     public static Map<String,FoodItem> foods(Connection c) throws SQLException {
         Map<String,FoodItem> result = new LinkedHashMap<>();
         try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT id,name,kcal,protein,carbs,fat FROM food ORDER BY name")) {

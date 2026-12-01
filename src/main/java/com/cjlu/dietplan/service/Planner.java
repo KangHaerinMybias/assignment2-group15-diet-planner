@@ -15,6 +15,29 @@ public final class Planner {
     public List<Profile> members() { return db.transaction(MemberDao::list); }
     public int saveProfile(Profile profile) { return db.transaction(c -> MemberDao.save(c,profile)); }
     public List<FoodItem> foods() { return db.transaction(c -> List.copyOf(CatalogDao.foods(c).values())); }
+    public void addFood(String name,double kcal,double protein,double carbs,double fat) {
+        String label=name.strip().toLowerCase(Locale.ROOT);
+        if (label.isEmpty() || label.length()>60) throw new IllegalArgumentException("Enter a food name of 1 to 60 characters.");
+        for (double n:new double[]{protein,carbs,fat}) if (!(n>=0 && n<=100))
+            throw new IllegalArgumentException("Each macronutrient must be 0–100 g per 100 g.");
+        if (!(kcal>=0 && kcal<=1000)) throw new IllegalArgumentException("Energy must be 0–1000 kcal per 100 g.");
+        db.transaction(c -> {
+            if (CatalogDao.foods(c).values().stream().anyMatch(f -> f.getName().equalsIgnoreCase(label)))
+                throw new IllegalArgumentException("A food with that name already exists.");
+            CatalogDao.insert(c,new FoodItem(UUID.randomUUID().toString(),label,kcal,protein,carbs,fat));
+            return null;
+        });
+    }
+    public String addRecipe(String name,String directions,Map<String,Double> grams) {
+        if (name.isBlank() || name.strip().length()>80 || directions.isBlank() || directions.strip().length()>240)
+            throw new IllegalArgumentException("Enter a recipe name (1–80 characters) and directions (1–240).");
+        if (grams.isEmpty() || grams.values().stream().anyMatch(g -> g==null || !(g>0 && g<=10000)))
+            throw new IllegalArgumentException("Add at least one ingredient. Each quantity must be greater than 0 and at most 10,000 g.");
+        return db.transaction(c -> {
+            if (!CatalogDao.foods(c).keySet().containsAll(grams.keySet())) throw new IllegalArgumentException("Unknown ingredient.");
+            return CatalogDao.addRecipe(c,name.strip(),directions.strip(),grams);
+        });
+    }
     public Set<String> pantry(int member) { return db.transaction(c -> MemberDao.pantry(c,member)); }
     public void savePantry(int member, Set<String> ids) {
         db.transaction(c -> {
