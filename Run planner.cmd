@@ -12,5 +12,6 @@ java -jar "target\diet-plan-system-2.0.jar"
 if not errorlevel 1 exit /b 0
 :failed
 echo Check that Java 17 or newer is available. Building from source also needs Maven.
-pause
+echo Press any key to close this window.
+pause >nul
 exit /b 1
