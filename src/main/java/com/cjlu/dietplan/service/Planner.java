@@ -44,6 +44,8 @@ public final class Planner {
         validateSlot(day,slot);
         if (!(servings > 0 && servings <= 10)) throw new IllegalArgumentException("Servings must be greater than zero and at most 10.");
         db.transaction(c -> {
+            if (matches(c,member).stream().noneMatch(r -> r.getRecipeId().equals(recipe)))
+                throw new IllegalArgumentException("This recipe no longer matches the saved pantry and dietary filters.");
             MealDao.put(c,member,day,slot,recipe,servings);
             return null;
         });
