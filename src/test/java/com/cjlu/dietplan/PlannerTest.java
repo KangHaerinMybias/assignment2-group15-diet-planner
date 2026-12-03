@@ -42,6 +42,46 @@ public class PlannerTest {
 
     @Test public void ranksPreferredFood() { assertEquals(List.of("R05","R01"),recipeIds()); }
 
+    @Test public void editsRecipeWithoutChangingSavedMeals() {
+        save("R05",1);
+        String revised=planner.saveRecipe("R05","Rice plate","Steam the rice.",Map.of("F01",200.0));
+        assertFalse(recipeIds().contains("R05"));
+        assertTrue(recipeIds().contains(revised));
+        assertThrows(IllegalArgumentException.class,() -> save("R05",1));
+        Recipe result=planner.recipes().stream().filter(r -> r.getRecipeId().equals(revised)).findFirst().orElseThrow();
+        assertEquals("Rice plate",result.getName());
+        assertEquals("Steam the rice.",result.getInstructions());
+        assertEquals(260,result.calculateNutrition().getCalories(),0.001);
+        Meal lunch=planner.meals(member,day).get(0);
+        assertEquals("Peanut Chicken",lunch.recipe().getName());
+        assertEquals(417.6,lunch.nutrition().getCalories(),0.001);
+    }
+
+    @Test public void deletionPersistsAndKeepsSavedMeals() {
+        save("R05",1);
+        planner.deleteRecipe("R05");
+        shutDown(); open();
+        assertEquals(4,planner.recipes().size());
+        assertFalse(recipeIds().contains("R05"));
+        assertThrows(IllegalArgumentException.class,() -> save("R05",1));
+        assertThrows(IllegalArgumentException.class,() -> planner.saveRecipe("R05","Stale edit","Cook.",Map.of("F01",10.0)));
+        assertEquals("R05",planner.meals(member,day).get(0).recipe().getRecipeId());
+    }
+
+    @Test public void upgradesExistingRecipeCatalogue() {
+        save("R05",1);
+        db.transaction(c -> {
+            try (var statement=c.createStatement()) {
+                statement.executeUpdate("ALTER TABLE recipe DROP COLUMN active");
+            }
+            return null;
+        });
+        shutDown(); open();
+        assertEquals(5,planner.recipes().size());
+        planner.deleteRecipe("R05");
+        assertEquals(417.6,planner.meals(member,day).get(0).nutrition().getCalories(),0.001);
+    }
+
     @Test public void checksChangedAllergen() {
         assertTrue(recipeIds().contains("R05"));
         save("R01",1);

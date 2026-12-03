@@ -9,7 +9,7 @@ public final class CatalogDao {
         Set<String> used=recipes(c,foods(c)).keySet();
         String id;
         do { id=UUID.randomUUID().toString().substring(0,8); } while (used.contains(id));
-        try (PreparedStatement p=c.prepareStatement("INSERT INTO recipe VALUES (?,?,?)");
+        try (PreparedStatement p=c.prepareStatement("INSERT INTO recipe (id,name,directions) VALUES (?,?,?)");
              PreparedStatement ingredient=c.prepareStatement("INSERT INTO ingredient VALUES (?,?,?)")) {
             p.setString(1,id); p.setString(2,name); p.setString(3,directions); p.executeUpdate();
             for (var entry:grams.entrySet()) {
@@ -35,8 +35,21 @@ public final class CatalogDao {
         }
     }
     public static Map<String,Recipe> recipes(Connection c, Map<String,FoodItem> foods) throws SQLException {
+        return loadRecipes(c, foods, false);
+    }
+    public static Map<String,Recipe> activeRecipes(Connection c, Map<String,FoodItem> foods) throws SQLException {
+        return loadRecipes(c, foods, true);
+    }
+    public static void archiveRecipe(Connection c, String id) throws SQLException {
+        try (PreparedStatement p=c.prepareStatement("UPDATE recipe SET active=0 WHERE id=? AND active=1")) {
+            p.setString(1,id);
+            if (p.executeUpdate()!=1) throw new IllegalArgumentException("This recipe is no longer in the catalogue.");
+        }
+    }
+    private static Map<String,Recipe> loadRecipes(Connection c, Map<String,FoodItem> foods, boolean activeOnly) throws SQLException {
         Map<String,Recipe> result = new LinkedHashMap<>();
-        String sql = "SELECT r.id,r.name,r.directions,i.food_id,i.grams FROM recipe r JOIN ingredient i ON i.recipe_id=r.id ORDER BY r.name,i.food_id";
+        String sql = "SELECT r.id,r.name,r.directions,i.food_id,i.grams FROM recipe r JOIN ingredient i ON i.recipe_id=r.id"
+                + (activeOnly ? " WHERE r.active=1" : "") + " ORDER BY r.name,i.food_id";
         try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
             while (r.next()) {
                 String id = r.getString(1);
