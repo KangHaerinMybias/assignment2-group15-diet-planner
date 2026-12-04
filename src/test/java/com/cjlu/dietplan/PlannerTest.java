@@ -42,6 +42,93 @@ public class PlannerTest {
 
     @Test public void ranksPreferredFood() { assertEquals(List.of("R05","R01"),recipeIds()); }
 
+    @Test public void editsRecipeWithoutChangingSavedMeals() {
+        save("R05",1);
+        String revised=planner.saveRecipe("R05","Rice plate","Steam the rice.",Map.of("F01",200.0));
+        shutDown(); open();
+        assertFalse(recipeIds().contains("R05"));
+        assertTrue(recipeIds().contains(revised));
+        assertThrows(IllegalArgumentException.class,() -> save("R05",1));
+        Recipe result=planner.recipes().stream().filter(r -> r.getRecipeId().equals(revised)).findFirst().orElseThrow();
+        assertEquals("Rice plate",result.getName());
+        assertEquals("Steam the rice.",result.getInstructions());
+        assertEquals(260,result.calculateNutrition().getCalories(),0.001);
+        Meal lunch=planner.meals(member,day).get(0);
+        assertEquals("Peanut Chicken",lunch.recipe().getName());
+        assertEquals(417.6,lunch.nutrition().getCalories(),0.001);
+    }
+
+    @Test public void deletionPersistsAndKeepsSavedMeals() {
+        save("R05",1);
+        planner.deleteRecipe("R05");
+        shutDown(); open();
+        assertEquals(35,planner.recipes().size());
+        assertFalse(recipeIds().contains("R05"));
+        assertThrows(IllegalArgumentException.class,() -> save("R05",1));
+        assertThrows(IllegalArgumentException.class,() -> planner.saveRecipe("R05","Stale edit","Cook.",Map.of("F01",10.0)));
+        assertEquals("R05",planner.meals(member,day).get(0).recipe().getRecipeId());
+        planner.savePantry(member,Set.of("F02"));
+        List<String> suggestions=planner.nearMatches(member,36).stream()
+                .map(match -> match.recipe().getRecipeId()).toList();
+        assertTrue(suggestions.contains("R01"));
+        assertFalse(suggestions.contains("R05"));
+    }
+
+    @Test public void upgradesExistingRecipeCatalogue() {
+        save("R05",1);
+        db.transaction(c -> {
+            try (var statement=c.createStatement()) {
+                statement.executeUpdate("ALTER TABLE recipe DROP COLUMN active");
+            }
+            return null;
+        });
+        shutDown(); open();
+        assertEquals(36,planner.recipes().size());
+        planner.deleteRecipe("R05");
+        assertEquals(417.6,planner.meals(member,day).get(0).nutrition().getCalories(),0.001);
+    }
+
+    @Test public void upgradesLegacyPantryWithCustomGarlic() {
+        // Recreate the original catalogue of 9 foods and 5 recipes before adding user data.
+        db.transaction(c -> {
+            try (var statement=c.createStatement()) {
+                statement.executeUpdate("DELETE FROM ingredient WHERE recipe_id > 'R05'");
+                statement.executeUpdate("DELETE FROM recipe WHERE id > 'R05'");
+                statement.executeUpdate("DELETE FROM food WHERE id > 'F09'");
+            }
+            return null;
+        });
+        planner.addFood("garlic",80,2,8,1);
+        String garlicId=planner.findFoods("garlic").get(0).getFoodId();
+        String customRecipe=planner.addRecipe("Garlic paste","Crush the garlic.",Map.of(garlicId,10.0));
+        planner.savePantry(member,Set.of("F04",garlicId));
+        save(customRecipe,1);
+
+        // The old database did not have the column used to archive recipes.
+        db.transaction(c -> {
+            try (var statement=c.createStatement()) {
+                statement.executeUpdate("ALTER TABLE recipe DROP COLUMN active");
+            }
+            return null;
+        });
+        shutDown(); open();
+        shutDown(); open();
+
+        assertEquals(45,planner.foods().size());
+        assertEquals(37,planner.recipes().size());
+        assertEquals(Set.of("F04",garlicId),planner.pantry(member));
+        FoodItem garlic=planner.findFoods("garlic").get(0);
+        assertEquals(garlicId,garlic.getFoodId());
+        assertEquals(80,garlic.getCaloriesPer100g(),0);
+        Meal original=planner.meals(member,day).get(0);
+        assertEquals(customRecipe,original.recipe().getRecipeId());
+        assertEquals(8,original.nutrition().getCalories(),0.001);
+        Recipe preset=planner.matches(member).stream()
+                .filter(recipe -> recipe.getRecipeId().equals("R07")).findFirst().orElseThrow();
+        // 300 g broccoli (102 kcal) plus 15 g of the member's garlic (12 kcal).
+        assertEquals(114,preset.calculateNutrition().getCalories(),0.001);
+    }
+
     @Test public void checksChangedAllergen() {
         assertTrue(recipeIds().contains("R05"));
         save("R01",1);

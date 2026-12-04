@@ -29,12 +29,13 @@ public final class Database {
 
     public void initialize() {
         transaction(c -> {
-            boolean exists;
+            boolean initialized;
             try (ResultSet tables = c.getMetaData().getTables(null, "APP", "MEMBER", new String[]{"TABLE"})) {
-                exists = tables.next();
+                initialized = tables.next();
             }
-            if (exists) Schema.ensureCatalog(c);
+            if (initialized) Schema.upgradeRecipeCatalogue(c);
             else Schema.create(c);
+            Schema.ensureCatalog(c);
             return null;
         });
     }

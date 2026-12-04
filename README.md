@@ -16,10 +16,11 @@ Maven runs the JUnit 4 suite before packaging. A source-only checkout needs Mave
 ## Try a complete plan
 
 1. Select **New member**, enter a name and review the example body data. Preferred, avoided and allergen keywords are optional. Separate them with commas.
-2. In **Food library**, look up *Peanut Chicken* in the recipe catalogue. In **Daily planner → Choose ingredients**, select *chicken breast* and *peanut*. The recipe appears with its quantities and cooking directions.
+2. In **Daily planner → Choose ingredients**, type `chicken breast, peanut` and confirm. In **Recipe gallery**, select *Peanut Chicken* and click **Use in daily plan** to see its quantities and cooking directions.
 3. Select **Lunch**, keep one serving, then **Save meal**. One serving totals 417.6 kcal. Change to two servings and confirm **Replace meal**. The energy total becomes 835.2 kcal.
 4. Change the date and return. Restart the app from the same folder to check the saved lunch. **Edit member** and add *peanut* as an allergen keyword. The suggestion disappears. The saved lunch remains visible with **Review filters**, so you can remove or replace it.
 5. Under **Food library**, select a food and change the portion in grams, or use **Add food** and **Create recipe** to extend the catalogue. Portions are specified per serving. Pantry choices record ingredient availability, without measuring stock or deducting quantities.
+6. Select a recipe under **Recipe catalogue**. **Edit recipe** opens its name, directions and ingredient quantities. **Delete recipe** asks for confirmation before removing it from future suggestions. Previously saved meals retain their original recipe and nutrition.
 
 Ingredient filters use case-insensitive text matching against catalogue names. The estimated daily targets reproduce the Assignment 1 classroom formula (male constant and light-activity factor).
 

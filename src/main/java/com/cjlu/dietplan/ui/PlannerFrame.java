@@ -82,6 +82,11 @@ public final class PlannerFrame extends JFrame {
     private void libraryRefresh() { library.refresh(); gallery.refresh(); }
     private void useRecipeInPlan(Recipe r) {
         tabs.setSelectedIndex(0);
+        Profile member=current();
+        if(member==null) {
+            status.setText("Create a member to start a plan.");
+            return;
+        }
         for(int i=0;i<recipes.getItemCount();i++) {
             if(recipes.getItemAt(i).getRecipeId().equals(r.getRecipeId())) {
                 recipes.setSelectedIndex(i);
@@ -89,8 +94,13 @@ public final class PlannerFrame extends JFrame {
                 return;
             }
         }
-        detail.setText("\""+r.getName()+"\" needs ingredients that are not in your pantry yet. Add them with Choose ingredients first.");
-        status.setText("This recipe is not available with the current ingredients.");
+        recipes.setSelectedIndex(-1);
+        if(member.asUser().getPreference().isSuitable(r)) {
+            detail.setText("\""+r.getName()+"\" needs ingredients that are not in your pantry yet. Add them with Choose ingredients first.");
+        } else {
+            detail.setText("\""+r.getName()+"\" is excluded by this member's dietary filters.");
+        }
+        status.setText("Select an available recipe to save a meal.");
     }
     private Profile current() { return (Profile)members.getSelectedItem(); }
     private LocalDate day() { return ((Date)date.getValue()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate(); }

@@ -6,17 +6,24 @@ import com.cjlu.dietplan.model.*;
 import com.cjlu.dietplan.service.InMemoryFoodDatabase;
 
 final class Schema {
+    static void upgradeRecipeCatalogue(Connection c) throws SQLException {
+        try (ResultSet columns = c.getMetaData().getColumns(null, "APP", "RECIPE", "ACTIVE")) {
+            if (columns.next()) return;
+        }
+        try (Statement s = c.createStatement()) {
+            s.executeUpdate("ALTER TABLE recipe ADD COLUMN active SMALLINT DEFAULT 1 NOT NULL");
+        }
+    }
+
     static void create(Connection c) throws SQLException {
         try (Statement s = c.createStatement()) {
             s.executeUpdate("CREATE TABLE member (id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name VARCHAR(60) NOT NULL, age INT NOT NULL, height DOUBLE NOT NULL, weight DOUBLE NOT NULL, preferred VARCHAR(240) NOT NULL, avoided VARCHAR(240) NOT NULL, allergens VARCHAR(240) NOT NULL)");
             s.executeUpdate("CREATE TABLE food (id VARCHAR(40) PRIMARY KEY, name VARCHAR(60) NOT NULL UNIQUE, kcal DOUBLE NOT NULL, protein DOUBLE NOT NULL, carbs DOUBLE NOT NULL, fat DOUBLE NOT NULL)");
-            s.executeUpdate("CREATE TABLE recipe (id VARCHAR(8) PRIMARY KEY, name VARCHAR(80) NOT NULL, directions VARCHAR(240) NOT NULL)");
+            s.executeUpdate("CREATE TABLE recipe (id VARCHAR(8) PRIMARY KEY, name VARCHAR(80) NOT NULL, directions VARCHAR(240) NOT NULL, active SMALLINT DEFAULT 1 NOT NULL)");
             s.executeUpdate("CREATE TABLE ingredient (recipe_id VARCHAR(8) REFERENCES recipe, food_id VARCHAR(40) REFERENCES food, grams DOUBLE NOT NULL CHECK (grams > 0), PRIMARY KEY(recipe_id,food_id))");
             s.executeUpdate("CREATE TABLE pantry (member_id INT REFERENCES member, food_id VARCHAR(40) REFERENCES food, PRIMARY KEY(member_id,food_id))");
             s.executeUpdate("CREATE TABLE meal (member_id INT REFERENCES member, plan_day DATE NOT NULL, slot VARCHAR(12) NOT NULL, recipe_id VARCHAR(8) REFERENCES recipe, servings DOUBLE NOT NULL CHECK (servings > 0), PRIMARY KEY(member_id,plan_day,slot))");
         }
-        seedFoods(c);
-        seedRecipes(c);
     }
 
     /**
@@ -24,32 +31,42 @@ final class Schema {
      * created by an older version usable after the food and recipe catalogues grow.
      */
     static void ensureCatalog(Connection c) throws SQLException {
-        seedFoods(c);
-        seedRecipes(c);
-    }
-
-    private static void seedFoods(Connection c) throws SQLException {
-        Set<String> existing = CatalogDao.foods(c).keySet();
-        for (FoodItem food : new InMemoryFoodDatabase().listAllFoods()) {
-            if (!existing.contains(food.getFoodId())) CatalogDao.insert(c, food);
+        Map<String, String> foodIds = seedFoods(c);
+        Set<String> existingRecipes = new HashSet<>();
+        try (Statement s = c.createStatement(); ResultSet rows = s.executeQuery("SELECT id FROM recipe")) {
+            // Archived versions still belong to the catalogue and must not be seeded again.
+            while (rows.next()) existingRecipes.add(rows.getString(1));
         }
-    }
-
-    private static void seedRecipes(Connection c) throws SQLException {
-        Map<String, FoodItem> foods = CatalogDao.foods(c);
-        Set<String> existing = CatalogDao.recipes(c, foods).keySet();
         for (RecipeSpec recipe : RECIPES) {
-            if (!existing.contains(recipe.id)) insert(c, recipe);
+            if (!existingRecipes.contains(recipe.id)) insert(c, recipe, foodIds);
         }
     }
 
-    private static void insert(Connection c, RecipeSpec recipe) throws SQLException {
-        try (PreparedStatement p = c.prepareStatement("INSERT INTO recipe VALUES (?,?,?)");
+    private static Map<String, String> seedFoods(Connection c) throws SQLException {
+        Map<String, String> idsByName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (FoodItem existing : CatalogDao.foods(c).values()) {
+            idsByName.put(existing.getName(), existing.getFoodId());
+        }
+        Map<String, String> foodIds = new HashMap<>();
+        for (FoodItem food : new InMemoryFoodDatabase().listAllFoods()) {
+            // A user may have added this food under its own ID before the catalogue grew.
+            String id = idsByName.get(food.getName());
+            if (id == null) {
+                CatalogDao.insert(c, food);
+                id = food.getFoodId();
+            }
+            foodIds.put(food.getFoodId(), id);
+        }
+        return foodIds;
+    }
+
+    private static void insert(Connection c, RecipeSpec recipe, Map<String, String> foodIds) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("INSERT INTO recipe (id,name,directions) VALUES (?,?,?)");
              PreparedStatement q = c.prepareStatement("INSERT INTO ingredient VALUES (?,?,?)")) {
             p.setString(1, recipe.id); p.setString(2, recipe.name); p.setString(3, recipe.directions); p.executeUpdate();
             for (int i = 0; i < recipe.portions.length; i += 2) {
                 q.setString(1, recipe.id);
-                q.setString(2, (String) recipe.portions[i]);
+                q.setString(2, foodIds.get((String) recipe.portions[i]));
                 q.setDouble(3, ((Number) recipe.portions[i + 1]).doubleValue());
                 q.addBatch();
             }

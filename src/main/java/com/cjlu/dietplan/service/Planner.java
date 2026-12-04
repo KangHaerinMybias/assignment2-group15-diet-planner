@@ -15,7 +15,7 @@ public final class Planner {
     public List<Profile> members() { return db.transaction(MemberDao::list); }
     public int saveProfile(Profile profile) { return db.transaction(c -> MemberDao.save(c,profile)); }
     public List<FoodItem> foods() { return db.transaction(c -> List.copyOf(CatalogDao.foods(c).values())); }
-    public List<Recipe> recipes() { return db.transaction(c -> List.copyOf(CatalogDao.recipes(c,CatalogDao.foods(c)).values())); }
+    public List<Recipe> recipes() { return db.transaction(c -> List.copyOf(CatalogDao.activeRecipes(c,CatalogDao.foods(c)).values())); }
     public void addFood(String name,double kcal,double protein,double carbs,double fat) {
         String label=name.strip().toLowerCase(Locale.ROOT);
         if (label.isEmpty() || label.length()>60) throw new IllegalArgumentException("Enter a food name of 1 to 60 characters.");
@@ -30,12 +30,20 @@ public final class Planner {
         });
     }
     public String addRecipe(String name,String directions,Map<String,Double> grams) {
+        return saveRecipe(null,name,directions,grams);
+    }
+    public void deleteRecipe(String id) {
+        db.transaction(c -> { CatalogDao.archiveRecipe(c,id); return null; });
+    }
+    /** Keep the previous version for meals that reference its original portion sizes. */
+    public String saveRecipe(String previousId,String name,String directions,Map<String,Double> grams) {
         if (name.isBlank() || name.strip().length()>80 || directions.isBlank() || directions.strip().length()>240)
             throw new IllegalArgumentException("Enter a recipe name (1–80 characters) and directions (1–240).");
         if (grams.isEmpty() || grams.values().stream().anyMatch(g -> g==null || !(g>0 && g<=10000)))
             throw new IllegalArgumentException("Add at least one ingredient. Each quantity must be greater than 0 and at most 10,000 g.");
         return db.transaction(c -> {
             if (!CatalogDao.foods(c).keySet().containsAll(grams.keySet())) throw new IllegalArgumentException("Unknown ingredient.");
+            if (previousId!=null) CatalogDao.archiveRecipe(c,previousId);
             return CatalogDao.addRecipe(c,name.strip(),directions.strip(),grams);
         });
     }
@@ -69,7 +77,7 @@ public final class Planner {
         return db.transaction(c -> {
             Map<String,FoodItem> foods=CatalogDao.foods(c);
             RecipeMatcher matcher=new RecipeMatcher();
-            CatalogDao.recipes(c,foods).values().forEach(matcher::addRecipe);
+            CatalogDao.activeRecipes(c,foods).values().forEach(matcher::addRecipe);
             DietaryPreference prefs=MemberDao.get(c,member).asUser().getPreference();
             List<FoodItem> available=MemberDao.pantry(c,member).stream().map(foods::get).toList();
             List<RecipeMatch> near=matcher.nearMatches(available,prefs);
@@ -79,7 +87,7 @@ public final class Planner {
     private List<Recipe> matches(Connection c, int member) throws SQLException {
         Map<String,FoodItem> foods=CatalogDao.foods(c);
         RecipeMatcher matcher=new RecipeMatcher();
-        CatalogDao.recipes(c,foods).values().forEach(matcher::addRecipe);
+        CatalogDao.activeRecipes(c,foods).values().forEach(matcher::addRecipe);
         DietaryPreference prefs=MemberDao.get(c,member).asUser().getPreference();
         List<FoodItem> available=MemberDao.pantry(c,member).stream().map(foods::get).toList();
         List<Recipe> found=matcher.matchRecipes(available,prefs);
