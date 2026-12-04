@@ -55,7 +55,7 @@ public class PlannerTest {
         shutDown();
         open();
         assertEquals(1,planner.members().size());
-        assertEquals(9,planner.foods().size());
+        assertEquals(45,planner.foods().size());
         assertEquals(4,planner.pantry(member).size());
         Meal stored=planner.meals(member,day).get(0);
         assertEquals("R05",stored.recipe().getRecipeId());
@@ -119,6 +119,22 @@ public class PlannerTest {
 
     @Test public void rejectsDuplicateFood() {
         assertThrows(IllegalArgumentException.class,() -> planner.addFood(" RICE ",130,2.7,28,0.3));
-        assertEquals(9,planner.foods().size());
+        assertEquals(45,planner.foods().size());
+    }
+
+    @Test public void findsFoodsByTypedName() {
+        assertEquals("rice",planner.findFoods("  RICE ").get(0).getName());
+        assertEquals("rice",planner.findFoods("ric").get(0).getName());
+        assertTrue(planner.findFoods("dragonfruit").isEmpty());
+        assertTrue(planner.findFoods("chicken").size()>1);
+    }
+
+    @Test public void suggestsMissingIngredients() {
+        planner.savePantry(member,Set.of("F01","F02"));
+        assertTrue(recipeIds().isEmpty());
+        List<RecipeMatch> near=planner.nearMatches(member,3);
+        assertFalse(near.isEmpty());
+        assertEquals("R01",near.get(0).recipe().getRecipeId());
+        assertEquals(List.of("broccoli"),near.get(0).missingIngredientNames());
     }
 }

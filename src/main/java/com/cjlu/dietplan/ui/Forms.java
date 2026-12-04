@@ -48,38 +48,66 @@ final class Forms {
         });
     }
     boolean pantry(Profile member) {
-        Map<String,JCheckBox> options=new LinkedHashMap<>();
         Set<String> saved=planner.pantry(member.id());
-        JPanel choices=new JPanel(new GridLayout(0,2,6,6));
-        for(FoodItem f:planner.foods()) {
-            JCheckBox box=new JCheckBox(f.getName(),saved.contains(f.getFoodId()));
-            choices.add(box); options.put(f.getFoodId(),box);
-        }
-        return Boolean.TRUE.equals(edit("Available ingredients · "+member.name(),scroll(choices,360,220),() -> {
+        Map<String,FoodItem> byId=new LinkedHashMap<>();
+        for(FoodItem f:planner.foods()) byId.put(f.getFoodId(),f);
+        List<String> currentNames=new ArrayList<>();
+        for(String id:saved) { FoodItem f=byId.get(id); if(f!=null) currentNames.add(f.getName()); }
+        JTextArea input=new JTextArea(String.join(", ",currentNames),5,44);
+        input.setLineWrap(true); input.setWrapStyleWord(true);
+        input.setFont(new Font("Segoe UI",Font.PLAIN,14));
+        JPanel panel=new JPanel(new BorderLayout(0,8));
+        panel.add(new JLabel("Type the ingredients you have. Separate names with commas."),BorderLayout.NORTH);
+        panel.add(scroll(input,540,180));
+        panel.add(new JLabel("Names are matched case-insensitively. If a name matches several foods, a chooser pops up."),BorderLayout.SOUTH);
+        return Boolean.TRUE.equals(edit("Available ingredients · "+member.name(),panel,() -> {
             Set<String> ids=new HashSet<>();
-            options.forEach((id,box) -> { if(box.isSelected()) ids.add(id); });
-            planner.savePantry(member.id(),ids); return true;
+            List<String> skipped=new ArrayList<>();
+            for(String token:input.getText().split("[,，、]")) {
+                String term=token.strip();
+                if(term.isEmpty()) continue;
+                List<FoodItem> found=planner.findFoods(term);
+                if(found.isEmpty()) { skipped.add(term+" (not in catalogue)"); continue; }
+                FoodItem chosen=found.get(0);
+                if(!chosen.getName().equalsIgnoreCase(term) && found.size()>1) {
+                    chosen=pickFood(term,found);
+                    if(chosen==null) { skipped.add(term+" (skipped)"); continue; }
+                }
+                ids.add(chosen.getFoodId());
+            }
+            planner.savePantry(member.id(),ids);
+            if(!skipped.isEmpty()) JOptionPane.showMessageDialog(parent,"Skipped: "+String.join(", ",skipped)+".","Ingredients saved",JOptionPane.INFORMATION_MESSAGE);
+            return true;
         }));
     }
+    private FoodItem pickFood(String term,List<FoodItem> candidates) {
+        JList<FoodItem> list=new JList<>(candidates.toArray(FoodItem[]::new));
+        list.setCellRenderer(label(FoodItem::getName));
+        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        list.setSelectedIndex(0);
+        int result=JOptionPane.showConfirmDialog(parent,scroll(list,300,170),
+                "Several foods match \""+term+"\" — pick one",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE);
+        return result==JOptionPane.OK_OPTION?list.getSelectedValue():null;
+    }
     boolean food() {
-        JTextField name=new JTextField(18), kcal=new JTextField(),p=new JTextField(),c=new JTextField(),f=new JTextField();
+        JTextField name=new JTextField(24), kcal=new JTextField(10),p=new JTextField(10),c=new JTextField(10),f=new JTextField(10);
         JPanel form=fields(new String[]{"Food name","Energy (kcal)","Protein (g)","Carbohydrate (g)","Fat (g)"},name,kcal,p,c,f);
         return Boolean.TRUE.equals(edit("Add food · values per 100 g",form,() -> {
             planner.addFood(name.getText(),number(kcal,"energy"),number(p,"protein"),number(c,"carbohydrate"),number(f,"fat")); return true;
         }));
     }
     boolean recipe() {
-        JTextField name=new JTextField(18), directions=new JTextField();
-        JPanel amounts=new JPanel(new GridLayout(0,2,6,4));
+        JTextField name=new JTextField(24), directions=new JTextField(30);
+        JPanel amounts=new JPanel(new GridLayout(0,4,10,6));
         List<FoodItem> foods=planner.foods();
         Map<FoodItem,JTextField> inputs=new LinkedHashMap<>();
         for(FoodItem food:foods) {
-            JTextField qty=new JTextField(); inputs.put(food,qty);
+            JTextField qty=new JTextField(8); inputs.put(food,qty);
             amounts.add(new JLabel(food.getName()+" (g)")); amounts.add(qty);
         }
         JPanel panel=new JPanel(new BorderLayout(0,10));
         panel.add(fields(new String[]{"Recipe name","Cooking directions"},name,directions),BorderLayout.NORTH);
-        panel.add(scroll(amounts,370,220)); panel.add(new JLabel("Enter grams for one serving. Leave unused ingredients blank."),BorderLayout.SOUTH);
+        panel.add(scroll(amounts,640,420)); panel.add(new JLabel("Enter grams for one serving. Leave unused ingredients blank."),BorderLayout.SOUTH);
         return Boolean.TRUE.equals(edit("Create recipe",panel,() -> {
             Map<String,Double> grams=new LinkedHashMap<>();
             inputs.forEach((food,field) -> { if (!field.getText().isBlank()) grams.put(food.getFoodId(),number(field,food.getName())); });
