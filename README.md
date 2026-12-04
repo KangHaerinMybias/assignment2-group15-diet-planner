@@ -1,6 +1,6 @@
 # Diet & Meal Planning System
 
-Assignment 2 extends the supplied Group 15 console project with a Swing desktop planner and Apache Derby Embedded. The application starts with nine foods, five recipes and an empty member list. No login is required.
+Assignment 2 extends the supplied Group 15 console project with a Swing desktop planner and Apache Derby Embedded. The application starts with 45 foods, 36 recipes and an empty member list. No login is required.
 
 ## Start
 

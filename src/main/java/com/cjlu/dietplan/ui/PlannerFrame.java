@@ -15,6 +15,8 @@ public final class PlannerFrame extends JFrame {
     private final Planner planner;
     private final Forms forms;
     private final FoodLibrary library;
+    private final RecipeGallery gallery;
+    private final JTabbedPane tabs=new JTabbedPane();
     private final JComboBox<Profile> members=new JComboBox<>();
     private final JComboBox<Recipe> recipes=new JComboBox<>();
     private final JComboBox<String> slot=new JComboBox<>(Planner.SLOTS.toArray(String[]::new));
@@ -42,7 +44,8 @@ public final class PlannerFrame extends JFrame {
         top.add(row(new JLabel("Member"),members,button("New member",() -> editMember(null)),edit),BorderLayout.EAST);
         shell.add(top,BorderLayout.NORTH);
         library=new FoodLibrary(planner,forms,() -> { libraryRefresh(); refresh(); });
-        JTabbedPane tabs=new JTabbedPane(); tabs.addTab("Daily planner",plannerPanel()); tabs.addTab("Food library",library); shell.add(tabs);
+        gallery=new RecipeGallery(planner,this::useRecipeInPlan);
+        tabs.addTab("Daily planner",plannerPanel()); tabs.addTab("Recipe gallery",gallery); tabs.addTab("Food library",library); shell.add(tabs);
         status.setBorder(pad(3,4)); shell.add(status,BorderLayout.SOUTH);
         members.addActionListener(e -> { if(!reloading) refresh(); });
         date.addChangeListener(e -> refresh());
@@ -76,7 +79,19 @@ public final class PlannerFrame extends JFrame {
         summary.add(new JLabel("Course demo estimate uses the Project 1 male, light-activity formula."),BorderLayout.SOUTH);
         panel.add(summary,BorderLayout.SOUTH); return panel;
     }
-    private void libraryRefresh() { library.refresh(); }
+    private void libraryRefresh() { library.refresh(); gallery.refresh(); }
+    private void useRecipeInPlan(Recipe r) {
+        tabs.setSelectedIndex(0);
+        for(int i=0;i<recipes.getItemCount();i++) {
+            if(recipes.getItemAt(i).getRecipeId().equals(r.getRecipeId())) {
+                recipes.setSelectedIndex(i);
+                status.setText("Recipe \""+r.getName()+"\" selected. Pick a meal slot and save.");
+                return;
+            }
+        }
+        detail.setText("\""+r.getName()+"\" needs ingredients that are not in your pantry yet. Add them with Choose ingredients first.");
+        status.setText("This recipe is not available with the current ingredients.");
+    }
     private Profile current() { return (Profile)members.getSelectedItem(); }
     private LocalDate day() { return ((Date)date.getValue()).toInstant().atZone(ZoneId.systemDefault()).toLocalDate(); }
     private void editMember(Profile profile) {
@@ -104,7 +119,7 @@ public final class PlannerFrame extends JFrame {
         saved=List.of(); edit.setEnabled(p!=null); pantry.setEnabled(p!=null); remove.setEnabled(false);
         if(p==null) {
             pantryStatus.setText(""); status.setText("Create a member to start a plan.");
-            detail.setText("Choose New member, then select the ingredients you have available.");
+            detail.setText("Choose New member, then type the ingredients you have available.");
         } else {
             int count=planner.pantry(p.id()).size();
             pantryStatus.setText(count+" ingredients available");
@@ -131,7 +146,19 @@ public final class PlannerFrame extends JFrame {
     }
     private void showRecipe() {
         Recipe r=(Recipe)recipes.getSelectedItem();
-        if (r==null) detail.setText("No matching recipes. Browse recipes in the Food library, then choose the ingredients you have. Matches also use the member’s saved dietary filters.");
+        if (r==null) {
+            Profile p=current();
+            List<RecipeMatch> near=p==null?List.of():planner.nearMatches(p.id(),3);
+            if (near.isEmpty()) detail.setText("No matching recipes. Browse recipes in the Food library, then type the ingredients you have. Matches also use the member’s saved dietary filters.");
+            else {
+                StringBuilder text=new StringBuilder("No recipe matches all your ingredients. Closest matches:\n");
+                for (RecipeMatch m:near)
+                    text.append("· ").append(m.recipe().getName())
+                        .append(" (you have ").append(m.availableIngredients()).append(" of ").append(m.totalIngredients())
+                        .append(") — add ").append(String.join(", ",m.missingIngredientNames())).append("\n");
+                detail.setText(text.toString().strip());
+            }
+        }
         else detail.setText("Per serving: "+String.join(", ",r.getIngredients().stream().map(Object::toString).toList())
                 +"\n"+r.getInstructions()+"  ·  "+r.calculateNutrition());
         updateSave();

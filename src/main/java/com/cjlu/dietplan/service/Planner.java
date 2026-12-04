@@ -40,6 +40,20 @@ public final class Planner {
         });
     }
     public Set<String> pantry(int member) { return db.transaction(c -> MemberDao.pantry(c,member)); }
+    /** Find foods by name: exact matches come first, then partial matches (case-insensitive). */
+    public List<FoodItem> findFoods(String name) {
+        String needle=name.strip().toLowerCase(Locale.ROOT);
+        return db.transaction(c -> {
+            List<FoodItem> exact=new ArrayList<>(), partial=new ArrayList<>();
+            for (FoodItem food:CatalogDao.foods(c).values()) {
+                String n=food.getName().toLowerCase(Locale.ROOT);
+                if (n.equals(needle)) exact.add(food);
+                else if (n.contains(needle)) partial.add(food);
+            }
+            exact.addAll(partial);
+            return exact;
+        });
+    }
     public void savePantry(int member, Set<String> ids) {
         db.transaction(c -> {
             MemberDao.get(c,member);
@@ -50,6 +64,18 @@ public final class Planner {
     }
 
     public List<Recipe> matches(int member) { return db.transaction(c -> matches(c,member)); }
+    /** Closest partial matches ("similar dishes") with the ingredients still missing, best coverage first. */
+    public List<RecipeMatch> nearMatches(int member, int limit) {
+        return db.transaction(c -> {
+            Map<String,FoodItem> foods=CatalogDao.foods(c);
+            RecipeMatcher matcher=new RecipeMatcher();
+            CatalogDao.recipes(c,foods).values().forEach(matcher::addRecipe);
+            DietaryPreference prefs=MemberDao.get(c,member).asUser().getPreference();
+            List<FoodItem> available=MemberDao.pantry(c,member).stream().map(foods::get).toList();
+            List<RecipeMatch> near=matcher.nearMatches(available,prefs);
+            return List.copyOf(near.subList(0,Math.min(limit,near.size())));
+        });
+    }
     private List<Recipe> matches(Connection c, int member) throws SQLException {
         Map<String,FoodItem> foods=CatalogDao.foods(c);
         RecipeMatcher matcher=new RecipeMatcher();
