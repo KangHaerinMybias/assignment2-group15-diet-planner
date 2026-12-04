@@ -157,14 +157,17 @@ public class PlannerTest {
         assertTrue(planner.pantry(other).isEmpty());
     }
 
-    @Test public void replacesOneSlot() {
+    @Test public void savesMultipleRecipesInOneSlot() {
         save("R01",1); save("R05",2);
         List<Meal> meals=planner.meals(member,day);
-        assertEquals(1,meals.size());
-        // 150 g chicken at 165 kcal/100 g plus 30 g peanut at 567 kcal/100 g.
-        assertEquals(835.2,meals.get(0).nutrition().getCalories(),0.0001);
-        planner.removeMeal(member,day,"Lunch");
-        assertTrue(planner.meals(member,day).isEmpty());
+        assertEquals(2,meals.size());
+        // 150 g rice at 130 kcal/100 g, 120 g chicken at 165 and 80 g broccoli at 34.
+        assertEquals(420.2,meals.get(0).nutrition().getCalories(),0.0001);
+        // 150 g chicken at 165 kcal/100 g plus 30 g peanut at 567 kcal/100 g, times two servings.
+        assertEquals(835.2,meals.get(1).nutrition().getCalories(),0.0001);
+        planner.removeMeal(member,day,"Lunch","R05");
+        assertEquals(1,planner.meals(member,day).size());
+        assertEquals("R01",planner.meals(member,day).get(0).recipe().getRecipeId());
     }
 
     @Test public void boundsServings() {

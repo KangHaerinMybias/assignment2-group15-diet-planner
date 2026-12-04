@@ -15,6 +15,22 @@ final class Schema {
         }
     }
 
+    /**
+     * Earlier versions keyed saved meals by (member, day, slot), allowing one recipe per
+     * meal slot. Upgrade the primary key to include the recipe so a slot can hold several.
+     */
+    static void upgradeMealSlots(Connection c) throws SQLException {
+        int pkColumns = 0;
+        try (ResultSet keys = c.getMetaData().getPrimaryKeys(null, "APP", "MEAL")) {
+            while (keys.next()) pkColumns++;
+        }
+        if (pkColumns == 4) return;
+        try (Statement s = c.createStatement()) {
+            s.executeUpdate("ALTER TABLE meal DROP PRIMARY KEY");
+            s.executeUpdate("ALTER TABLE meal ADD CONSTRAINT meal_pk PRIMARY KEY(member_id, plan_day, slot, recipe_id)");
+        }
+    }
+
     static void create(Connection c) throws SQLException {
         try (Statement s = c.createStatement()) {
             s.executeUpdate("CREATE TABLE member (id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name VARCHAR(60) NOT NULL, age INT NOT NULL, height DOUBLE NOT NULL, weight DOUBLE NOT NULL, preferred VARCHAR(240) NOT NULL, avoided VARCHAR(240) NOT NULL, allergens VARCHAR(240) NOT NULL)");
@@ -22,7 +38,7 @@ final class Schema {
             s.executeUpdate("CREATE TABLE recipe (id VARCHAR(8) PRIMARY KEY, name VARCHAR(80) NOT NULL, directions VARCHAR(240) NOT NULL, active SMALLINT DEFAULT 1 NOT NULL)");
             s.executeUpdate("CREATE TABLE ingredient (recipe_id VARCHAR(8) REFERENCES recipe, food_id VARCHAR(40) REFERENCES food, grams DOUBLE NOT NULL CHECK (grams > 0), PRIMARY KEY(recipe_id,food_id))");
             s.executeUpdate("CREATE TABLE pantry (member_id INT REFERENCES member, food_id VARCHAR(40) REFERENCES food, PRIMARY KEY(member_id,food_id))");
-            s.executeUpdate("CREATE TABLE meal (member_id INT REFERENCES member, plan_day DATE NOT NULL, slot VARCHAR(12) NOT NULL, recipe_id VARCHAR(8) REFERENCES recipe, servings DOUBLE NOT NULL CHECK (servings > 0), PRIMARY KEY(member_id,plan_day,slot))");
+            s.executeUpdate("CREATE TABLE meal (member_id INT REFERENCES member, plan_day DATE NOT NULL, slot VARCHAR(12) NOT NULL, recipe_id VARCHAR(8) REFERENCES recipe, servings DOUBLE NOT NULL CHECK (servings > 0), PRIMARY KEY(member_id,plan_day,slot,recipe_id))");
         }
     }
 

@@ -137,7 +137,7 @@ public final class PlannerFrame extends JFrame {
             saved=planner.meals(p.id(),day());
             for(Meal m:saved) model.addRow(new Object[]{m.slot(),m.recipe().getName(),m.servings(),
                     Math.round(m.nutrition().getCalories()),p.asUser().getPreference().isSuitable(m.recipe())?"Match":"Review filters"});
-            status.setText(saved.size()+" of 3 meal slots filled for "+p.name()+" · "+day());
+            status.setText(saved.size()+" meals saved for "+p.name()+" · "+day());
             showRecipe();
         }
         updateSave(); drawTotals(p);
@@ -173,12 +173,10 @@ public final class PlannerFrame extends JFrame {
                 +"\n"+r.getInstructions()+"  ·  "+r.calculateNutrition());
         updateSave();
     }
-    private boolean occupied() { return saved.stream().anyMatch(m -> m.slot().equals(slot.getSelectedItem())); }
-    private void updateSave() { save.setEnabled(current()!=null && recipes.getSelectedItem()!=null); save.setText(occupied()?"Replace meal":"Save meal"); }
+    private void updateSave() { save.setEnabled(current()!=null && recipes.getSelectedItem()!=null); }
     private void saveMeal() {
         Recipe r=(Recipe)recipes.getSelectedItem();
         try { servings.commitEdit(); } catch(java.text.ParseException ex) { throw new IllegalArgumentException("Enter 0.25 to 10 servings."); }
-        if(occupied() && !confirm("Replace the saved "+slot.getSelectedItem()+" on "+day()+"?")) return;
         planner.saveMeal(current().id(),day(),(String)slot.getSelectedItem(),r.getRecipeId(),((Number)servings.getValue()).doubleValue());
         refresh();
     }
@@ -187,7 +185,7 @@ public final class PlannerFrame extends JFrame {
         if(i<0) return;
         Meal m=saved.get(i);
         if(confirm("Remove "+m.recipe().getName()+" from "+day()+"?")) {
-            planner.removeMeal(current().id(),day(),m.slot()); refresh();
+            planner.removeMeal(current().id(),day(),m.slot(),m.recipe().getRecipeId()); refresh();
         }
     }
     private boolean confirm(String prompt) {

@@ -112,9 +112,9 @@ public final class Planner {
         Objects.requireNonNull(day);
         return db.transaction(c -> MealDao.meals(c,member,day,CatalogDao.recipes(c,CatalogDao.foods(c))));
     }
-    public void removeMeal(int member,LocalDate day,String slot) {
+    public void removeMeal(int member,LocalDate day,String slot,String recipeId) {
         validateSlot(day,slot);
-        db.transaction(c -> { MealDao.remove(c,member,day,slot); return null; });
+        db.transaction(c -> { MealDao.remove(c,member,day,slot,recipeId); return null; });
     }
     private void validateSlot(LocalDate day,String slot) {
         if (day==null || !SLOTS.contains(slot)) throw new IllegalArgumentException("Choose a date and meal slot.");

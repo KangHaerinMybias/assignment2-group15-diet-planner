@@ -33,7 +33,7 @@ public final class Database {
             try (ResultSet tables = c.getMetaData().getTables(null, "APP", "MEMBER", new String[]{"TABLE"})) {
                 initialized = tables.next();
             }
-            if (initialized) Schema.upgradeRecipeCatalogue(c);
+            if (initialized) { Schema.upgradeRecipeCatalogue(c); Schema.upgradeMealSlots(c); }
             else Schema.create(c);
             Schema.ensureCatalog(c);
             return null;
