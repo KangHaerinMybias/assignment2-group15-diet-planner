@@ -98,6 +98,40 @@ public final class Planner {
         return (int)prefs.getPreferredFoods().stream().filter(term -> recipe.getIngredientNames().stream()
                 .anyMatch(n -> n.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT)))).count();
     }
+    /**
+     * Rank the cookable recipes by how well a serving would cover what is still missing
+     * from today's nutrition target. Each nutrient's coverage is capped at 100%, so a
+     * balanced recipe outranks one that merely overshoots a single nutrient.
+     */
+    public List<RecipeSuggestion> suggestForDay(int member, LocalDate day, int limit) {
+        Objects.requireNonNull(day);
+        return db.transaction(c -> {
+            NutritionGoal goal=new NutritionCalculator().calculateDailyGoal(MemberDao.get(c,member).asUser());
+            NutritionInfo eaten=DaySummary.total(MealDao.meals(c,member,day,CatalogDao.recipes(c,CatalogDao.foods(c))));
+            double[] remaining={
+                    Math.max(0,goal.getDailyCalories()-eaten.getCalories()),
+                    Math.max(0,goal.getDailyProtein()-eaten.getProtein()),
+                    Math.max(0,goal.getDailyCarbohydrates()-eaten.getCarbohydrates()),
+                    Math.max(0,goal.getDailyFat()-eaten.getFat())};
+            boolean anyLeft=false;
+            for (double r:remaining) anyLeft|=r>0;
+            if (!anyLeft) return List.<RecipeSuggestion>of();
+            List<RecipeSuggestion> suggestions=new ArrayList<>();
+            for (Recipe r:matches(c,member)) {
+                NutritionInfo n=r.calculateNutrition();
+                double[] values={n.getCalories(),n.getProtein(),n.getCarbohydrates(),n.getFat()};
+                double[] coverage=new double[4]; double score=0;
+                for (int i=0;i<4;i++) {
+                    coverage[i]=remaining[i]>0?Math.min(1,values[i]/remaining[i]):0;
+                    score+=coverage[i];
+                }
+                suggestions.add(new RecipeSuggestion(r,score/4,coverage));
+            }
+            suggestions.sort(Comparator.comparingDouble(RecipeSuggestion::score).reversed()
+                    .thenComparing(s -> s.recipe().getName()));
+            return List.copyOf(suggestions.subList(0,Math.min(limit,suggestions.size())));
+        });
+    }
     public void saveMeal(int member, LocalDate day, String slot, String recipe, double servings) {
         validateSlot(day,slot);
         if (!(servings > 0 && servings <= 10)) throw new IllegalArgumentException("Servings must be greater than zero and at most 10.");

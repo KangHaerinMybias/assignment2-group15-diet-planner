@@ -26,7 +26,7 @@ public final class PlannerFrame extends JFrame {
     private final JLabel status=new JLabel(), pantryStatus=new JLabel();
     private final JTextArea detail=new JTextArea(3,40);
     private final JProgressBar[] bars=new JProgressBar[4];
-    private final JButton edit,pantry,save,remove;
+    private final JButton edit,pantry,save,remove,suggest;
     private boolean reloading;
     private List<Meal> saved=List.of();
 
@@ -37,6 +37,7 @@ public final class PlannerFrame extends JFrame {
         pantry=button("Choose ingredients",() -> { if(forms.pantry(current())) refresh(); });
         save=button("Save meal",this::saveMeal);
         remove=button("Remove selected",this::removeMeal);
+        suggest=button("Suggest for today",this::suggest);
         JPanel shell=new JPanel(new BorderLayout(0,8)); shell.setBackground(PAPER); shell.setBorder(pad(12,16)); setContentPane(shell);
         JPanel top=new JPanel(new BorderLayout()); top.setOpaque(false);
         top.add(heading("Meal planner",26),BorderLayout.WEST);
@@ -65,7 +66,7 @@ public final class PlannerFrame extends JFrame {
         ((JSpinner.DateEditor)date.getEditor()).getTextField().setEditable(false);
         controls.add(row(heading("Daily plan",19),new JLabel("Date"),date,pantry,pantryStatus));
         recipes.setRenderer(label(Recipe::getName)); recipes.setPreferredSize(new Dimension(200,27));
-        controls.add(row(new JLabel("Recipe"),recipes,new JLabel("Meal"),slot,new JLabel("Servings"),servings,save));
+        controls.add(row(new JLabel("Recipe"),recipes,new JLabel("Meal"),slot,new JLabel("Servings"),servings,save,suggest));
         detail.setLineWrap(true); detail.setWrapStyleWord(true); detail.setEditable(false); detail.setOpaque(false);
         detail.setFont(new Font("Segoe UI",Font.PLAIN,13)); detail.setForeground(INK); detail.setBorder(pad(5,10));
         controls.add(detail); panel.add(controls,BorderLayout.NORTH);
@@ -179,6 +180,24 @@ public final class PlannerFrame extends JFrame {
         try { servings.commitEdit(); } catch(java.text.ParseException ex) { throw new IllegalArgumentException("Enter 0.25 to 10 servings."); }
         planner.saveMeal(current().id(),day(),(String)slot.getSelectedItem(),r.getRecipeId(),((Number)servings.getValue()).doubleValue());
         refresh();
+    }
+    private void suggest() {
+        Profile p=current();
+        if(p==null) { status.setText("Create a member to start a plan."); return; }
+        List<RecipeSuggestion> ideas=planner.suggestForDay(p.id(),day(),3);
+        if(ideas.isEmpty()) detail.setText("Today's nutrition target is already covered. Nothing left to plan.");
+        else {
+            StringBuilder text=new StringBuilder("Suggested for the rest of today:\n");
+            String[] names={"energy","protein","carbs","fat"};
+            for (RecipeSuggestion s:ideas) {
+                text.append("· ").append(s.recipe().getName()).append(" — covers");
+                StringBuilder parts=new StringBuilder();
+                for (int i=0;i<4;i++) if(s.coverage()[i]>0) parts.append(" ").append(Math.round(s.coverage()[i]*100)).append("% ").append(names[i]).append(",");
+                if (parts.length()>0) parts.setLength(parts.length()-1); else parts.append(" very little");
+                text.append(parts).append("\n");
+            }
+            detail.setText(text.toString().strip());
+        }
     }
     private void removeMeal() {
         int i=meals.getSelectedRow();

@@ -219,6 +219,28 @@ public class PlannerTest {
         assertTrue(planner.findFoods("chicken").size()>1);
     }
 
+    @Test public void suggestsBalancedRecipeForRemainingNeeds() {
+        List<RecipeSuggestion> ideas=planner.suggestForDay(member,day,3);
+        assertEquals(2,ideas.size());
+        // Peanut Chicken fills more of the protein gap than the carb-heavy rice bowl.
+        assertEquals("R05",ideas.get(0).recipe().getRecipeId());
+        assertEquals("R01",ideas.get(1).recipe().getRecipeId());
+        assertTrue(ideas.get(0).coverage()[1]>ideas.get(1).coverage()[1]);
+        save("R05",2);
+        ideas=planner.suggestForDay(member,day,3);
+        // After two protein-heavy meals the remaining gap shifts away from protein.
+        assertTrue(ideas.get(0).coverage()[1]<=ideas.get(1).coverage()[1]);
+    }
+
+    @Test public void stopsSuggestingWhenTargetIsCovered() {
+        planner.addFood("Mega mix",1000,100,100,100);
+        String mega=planner.findFoods("Mega mix").get(0).getFoodId();
+        String recipe=planner.addRecipe("Mega meal","Cook it.",Map.of(mega,300.0));
+        planner.savePantry(member,Set.of(mega));
+        planner.saveMeal(member,day,"Breakfast",recipe,1);
+        assertTrue(planner.suggestForDay(member,day,3).isEmpty());
+    }
+
     @Test public void suggestsMissingIngredients() {
         planner.savePantry(member,Set.of("F01","F02"));
         assertTrue(recipeIds().isEmpty());
