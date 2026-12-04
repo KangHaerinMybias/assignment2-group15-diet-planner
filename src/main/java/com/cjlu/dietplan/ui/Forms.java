@@ -48,37 +48,98 @@ final class Forms {
         });
     }
     boolean pantry(Profile member) {
+        List<FoodItem> foods=planner.foods();
         Set<String> saved=planner.pantry(member.id());
-        Map<String,FoodItem> byId=new LinkedHashMap<>();
-        for(FoodItem f:planner.foods()) byId.put(f.getFoodId(),f);
-        List<String> currentNames=new ArrayList<>();
-        for(String id:saved) { FoodItem f=byId.get(id); if(f!=null) currentNames.add(f.getName()); }
-        JTextArea input=new JTextArea(String.join(", ",currentNames),5,44);
-        input.setLineWrap(true); input.setWrapStyleWord(true);
-        input.setFont(new Font("Segoe UI",Font.PLAIN,14));
-        JPanel panel=new JPanel(new BorderLayout(0,8));
-        panel.add(new JLabel("Type the ingredients you have. Separate names with commas."),BorderLayout.NORTH);
-        panel.add(scroll(input,540,180));
-        panel.add(new JLabel("Names are matched case-insensitively. If a name matches several foods, a chooser pops up."),BorderLayout.SOUTH);
-        return Boolean.TRUE.equals(edit("Available ingredients · "+member.name(),panel,() -> {
-            Set<String> ids=new HashSet<>();
-            List<String> skipped=new ArrayList<>();
-            for(String token:input.getText().split("[,，、]")) {
-                String term=token.strip();
-                if(term.isEmpty()) continue;
-                List<FoodItem> found=planner.findFoods(term);
-                if(found.isEmpty()) { skipped.add(term+" (not in catalogue)"); continue; }
-                FoodItem chosen=found.get(0);
-                if(!chosen.getName().equalsIgnoreCase(term) && found.size()>1) {
-                    chosen=pickFood(term,found);
-                    if(chosen==null) { skipped.add(term+" (skipped)"); continue; }
-                }
-                ids.add(chosen.getFoodId());
+        Map<FoodItem,JCheckBox> boxes=new LinkedHashMap<>();
+        JPanel checklist=new JPanel(new GridLayout(0,2,8,2));
+        for (FoodItem food:foods) {
+            JCheckBox box=new JCheckBox(food.getName(),saved.contains(food.getFoodId()));
+            checklist.add(box);
+            boxes.put(food,box);
+        }
+
+        JTextArea input=new JTextArea(8,38);
+        input.setLineWrap(true);
+        input.setWrapStyleWord(true);
+        Runnable showNames=() -> {
+            List<String> names=new ArrayList<>();
+            boxes.forEach((food,box) -> { if (box.isSelected()) names.add(food.getName()); });
+            input.setText(String.join("\n",names));
+            input.setCaretPosition(0);
+        };
+        showNames.run();
+        JPanel typed=new JPanel(new BorderLayout(0,6));
+        typed.add(new JLabel("Separate ingredient names with commas or new lines."),BorderLayout.NORTH);
+        typed.add(scroll(input,520,240));
+        JScrollPane choices=scroll(checklist,520,240);
+        choices.getVerticalScrollBar().setUnitIncrement(20);
+        CardLayout layout=new CardLayout();
+        JPanel cards=new JPanel(layout);
+        cards.add(typed,"text");
+        cards.add(choices,"list");
+
+        JRadioButton type=new JRadioButton("Type names",true);
+        JRadioButton check=new JRadioButton("Choose from list");
+        ButtonGroup modes=new ButtonGroup();
+        modes.add(type); modes.add(check);
+        type.addActionListener(e -> {
+            // Clicking the active mode must not overwrite a draft.
+            if (choices.isVisible()) {
+                showNames.run();
+                layout.show(cards,"text");
             }
-            planner.savePantry(member.id(),ids);
-            if(!skipped.isEmpty()) JOptionPane.showMessageDialog(parent,"Skipped: "+String.join(", ",skipped)+".","Ingredients saved",JOptionPane.INFORMATION_MESSAGE);
+        });
+        check.addActionListener(e -> {
+            if (!typed.isVisible()) return;
+            if (applyTypedPantry(input.getText(),boxes)) layout.show(cards,"list");
+            else type.setSelected(true);
+        });
+
+        JPanel panel=new JPanel(new BorderLayout(0,8));
+        panel.add(row(type,check),BorderLayout.NORTH);
+        panel.add(cards);
+        while (JOptionPane.showConfirmDialog(parent,panel,"Available ingredients · "+member.name(),
+                JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)==JOptionPane.OK_OPTION) {
+            if (type.isSelected() && !applyTypedPantry(input.getText(),boxes)) continue;
+            Set<String> selected=new HashSet<>();
+            boxes.forEach((food,box) -> { if (box.isSelected()) selected.add(food.getFoodId()); });
+            planner.savePantry(member.id(),selected);
             return true;
-        }));
+        }
+        return false;
+    }
+
+    private boolean applyTypedPantry(String text,Map<FoodItem,JCheckBox> boxes) {
+        Set<String> selected=new HashSet<>();
+        List<String> unknown=new ArrayList<>();
+        for (String line:text.split("\\R")) {
+            // An existing catalogue name may itself contain a comma.
+            Optional<FoodItem> exact=boxes.keySet().stream()
+                    .filter(food -> food.getName().equalsIgnoreCase(line.strip())).findFirst();
+            if (exact.isPresent()) {
+                selected.add(exact.get().getFoodId());
+                continue;
+            }
+            for (String token:line.split("[,，、]")) {
+                String term=token.strip();
+                if (term.isEmpty()) continue;
+                List<FoodItem> found=planner.findFoods(term);
+                if (found.isEmpty()) { unknown.add(term); continue; }
+                FoodItem chosen=found.get(0);
+                if (found.size()>1 && !chosen.getName().equalsIgnoreCase(term)) {
+                    chosen=pickFood(term,found);
+                    if (chosen==null) return false;
+                }
+                selected.add(chosen.getFoodId());
+            }
+        }
+        if (!unknown.isEmpty()) {
+            String prompt="Not in the catalogue: "+String.join(", ",unknown)+". Continue without these ingredients?";
+            if (JOptionPane.showConfirmDialog(parent,prompt,"Unknown ingredients",
+                    JOptionPane.YES_NO_OPTION,JOptionPane.QUESTION_MESSAGE)!=JOptionPane.YES_OPTION) return false;
+        }
+        boxes.forEach((food,box) -> box.setSelected(selected.contains(food.getFoodId())));
+        return true;
     }
     private FoodItem pickFood(String term,List<FoodItem> candidates) {
         JList<FoodItem> list=new JList<>(candidates.toArray(FoodItem[]::new));
