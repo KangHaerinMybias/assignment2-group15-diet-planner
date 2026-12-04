@@ -27,6 +27,7 @@ final class Schema {
         if (pkColumns == 4) return;
         try (Statement s = c.createStatement()) {
             s.executeUpdate("ALTER TABLE meal DROP PRIMARY KEY");
+            s.executeUpdate("ALTER TABLE meal ALTER COLUMN recipe_id NOT NULL");
             s.executeUpdate("ALTER TABLE meal ADD CONSTRAINT meal_pk PRIMARY KEY(member_id, plan_day, slot, recipe_id)");
         }
     }
